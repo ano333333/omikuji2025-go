@@ -18,11 +18,13 @@
             gopls
             gotools
             go-tools
+            sqlite
           ];
 
           shellHook = ''
             echo "Go development environment loaded"
             echo "Go version: $(go version)"
+            echo "SQLite version: $(sqlite3 --version)"
             echo ""
             echo "Available commands:"
             echo "  nix run . -- Run the server"
