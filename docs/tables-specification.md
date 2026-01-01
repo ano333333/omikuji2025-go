@@ -22,6 +22,7 @@ UUIDごとの予約情報とLLM生成結果を保存するテーブル。
 CREATE TABLE IF NOT EXISTS reservations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     uuid TEXT NOT NULL UNIQUE,
+    user_input TEXT NOT NULL,
     status TEXT NOT NULL,
     fortune TEXT,
     message TEXT,
@@ -29,7 +30,8 @@ CREATE TABLE IF NOT EXISTS reservations (
     error_message TEXT,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    completed_at DATETIME
+    completed_at DATETIME,
+    last_get_at DATETIME
 );
 
 -- UUIDでの高速検索のためのインデックス
@@ -40,6 +42,9 @@ CREATE INDEX IF NOT EXISTS idx_reservations_status ON reservations(status);
 
 -- 古いレコード削除クエリの最適化用インデックス
 CREATE INDEX IF NOT EXISTS idx_reservations_completed_at ON reservations(completed_at);
+
+-- ステータスとlast_get_atの複合インデックス（stale reservation cleanup用）
+CREATE INDEX IF NOT EXISTS idx_reservations_status_last_get_at ON reservations(status, last_get_at);
 ```
 
 #### カラム定義
@@ -48,6 +53,7 @@ CREATE INDEX IF NOT EXISTS idx_reservations_completed_at ON reservations(complet
 |---------|-----|---------|------------|------|
 | id | INTEGER | NOT NULL | AUTO INCREMENT | 主キー（内部ID） |
 | uuid | TEXT | NOT NULL | - | 予約を一意に識別するUUID（v4形式） |
+| user_input | TEXT | NOT NULL | - | ユーザーの質問や要望（最大64文字） |
 | status | TEXT | NOT NULL | - | 予約のステータス（`waiting`, `generating`, `completed`, `error`） |
 | fortune | TEXT | NULL | NULL | 運勢（大吉、吉、中吉、小吉、末吉、凶など）※生成完了時のみ |
 | message | TEXT | NULL | NULL | LLMが生成したメインメッセージ ※生成完了時のみ |
@@ -56,6 +62,7 @@ CREATE INDEX IF NOT EXISTS idx_reservations_completed_at ON reservations(complet
 | created_at | DATETIME | NOT NULL | CURRENT_TIMESTAMP | 予約作成日時（ISO 8601形式） |
 | updated_at | DATETIME | NOT NULL | CURRENT_TIMESTAMP | 最終更新日時（ISO 8601形式） |
 | completed_at | DATETIME | NULL | NULL | 生成完了日時（ISO 8601形式）※完了時のみ |
+| last_get_at | DATETIME | NULL | NULL | 最終GET日時（ISO 8601形式）※GETリクエスト受信時に更新 |
 
 #### ステータス値
 
@@ -80,6 +87,10 @@ CREATE INDEX IF NOT EXISTS idx_reservations_completed_at ON reservations(complet
 3. **idx_reservations_completed_at**
    - カラム: `completed_at`
    - 目的: 古いレコード削除クエリの最適化
+
+4. **idx_reservations_status_last_get_at**
+   - カラム: `status`, `last_get_at`
+   - 目的: stale reservation cleanup クエリの最適化（WHERE status = 'waiting' AND last_get_at < ?）
 
 ---
 

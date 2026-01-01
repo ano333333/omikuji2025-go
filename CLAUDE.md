@@ -125,8 +125,13 @@ templates/            # Ollama prompt templates (JSON)
 - `fortune`, `message`, `advice`: LLM-generated content (NULL until completed)
 - `error_message`: Set when status is "error"
 - `created_at`, `updated_at`, `completed_at`: Timestamps
+- `last_get_at`: Last time this reservation was accessed via GET (NULL if never accessed)
 
 **User Input Integration**: The processor appends the user's `user_input` as a user role message to the template messages before sending to Ollama. This allows users to customize their fortune with specific questions like "今年の恋愛運について教えてください".
+
+**Stale Reservation Cleanup**: Each GET request automatically deletes waiting reservations that haven't been polled for 10+ seconds. This prevents abandoned reservations from clogging the queue. Reservations are considered stale if:
+- `last_get_at` exists and is older than 10 seconds, OR
+- `last_get_at` is NULL (never polled) and `created_at` is older than 10 seconds
 
 Status transitions: waiting → generating → (completed | error)
 
@@ -167,6 +172,7 @@ Migrations are manual SQL files in `db/migrations/`. To add a new migration:
 
 **Recent Migrations:**
 - `002_add_user_input_to_reservations.sql`: Adds `user_input` column (required, max 64 chars) for personalized fortune generation
+- `003_add_last_get_at_to_reservations.sql`: Adds `last_get_at` timestamp tracking and composite index for automatic stale reservation cleanup
 
 ## Error Handling
 
