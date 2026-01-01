@@ -5,17 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"text/template"
 	"time"
 
 	"github.com/ano3/omikuji2025-go/internal/database"
 	"github.com/ano3/omikuji2025-go/internal/ollama"
 )
-
-// TemplateData represents the data structure for template rendering
-type TemplateData struct {
-	UserMessage string
-}
 
 // OmikujiResult represents the parsed result from Ollama response
 type OmikujiResult struct {
@@ -32,7 +26,8 @@ type OmikujiResult struct {
 //   - client: Ollama client interface
 //   - repo: Database repository
 //   - reservation: Reservation record to process
-//   - templatePath: Path to the message template file
+//   - templatePath: Path to the message template JSON file
+//   - userMessage: Optional user input message (appended as user role)
 //
 // Returns an error if any step fails.
 func ProcessReservation(
@@ -41,36 +36,30 @@ func ProcessReservation(
 	repo database.Repository,
 	reservation *database.Reservation,
 	templatePath string,
+	userMessage string,
 ) error {
 	// 1. Verify reservation status is "waiting"
 	if reservation.Status != "waiting" {
 		return fmt.Errorf("reservation status must be 'waiting', got '%s'", reservation.Status)
 	}
 
-	// 2. Read and parse template file
+	// 2. Read and parse template JSON file
 	templateContent, err := os.ReadFile(templatePath)
 	if err != nil {
 		return fmt.Errorf("failed to read template file: %w", err)
 	}
 
-	tmpl, err := template.New("prompt").Parse(string(templateContent))
-	if err != nil {
-		return fmt.Errorf("failed to parse template: %w", err)
+	var messages []ollama.Message
+	if err := json.Unmarshal(templateContent, &messages); err != nil {
+		return fmt.Errorf("failed to parse template JSON: %w", err)
 	}
 
-	// 3. Render template with user message (currently empty, but prepared for future use)
-	var renderedPrompt string
-	{
-		var buf []byte
-		data := TemplateData{
-			UserMessage: "", // Reserved for future user input
-		}
-
-		writer := &bufferWriter{buf: &buf}
-		if err := tmpl.Execute(writer, data); err != nil {
-			return fmt.Errorf("failed to execute template: %w", err)
-		}
-		renderedPrompt = string(buf)
+	// 3. Append user message if provided
+	if userMessage != "" {
+		messages = append(messages, ollama.Message{
+			Role:    "user",
+			Content: userMessage,
+		})
 	}
 
 	// Update status to "generating" before calling Ollama
@@ -79,16 +68,11 @@ func ProcessReservation(
 		return fmt.Errorf("failed to update status to generating: %w", err)
 	}
 
-	// 3. Send request to Ollama
+	// 4. Send request to Ollama
 	chatReq := ollama.ChatRequest{
-		Model: "llama3.2:latest",
-		Messages: []ollama.Message{
-			{
-				Role:    "user",
-				Content: renderedPrompt,
-			},
-		},
-		Stream: false,
+		Model:    "llama3.2:latest",
+		Messages: messages,
+		Stream:   false,
 	}
 
 	chatResp, err := client.Chat(ctx, chatReq)
@@ -149,14 +133,4 @@ func updateReservationWithError(ctx context.Context, repo database.Repository, r
 	}
 
 	return fmt.Errorf("%s", errorMsg)
-}
-
-// bufferWriter is a simple writer that appends to a byte slice
-type bufferWriter struct {
-	buf *[]byte
-}
-
-func (w *bufferWriter) Write(p []byte) (n int, err error) {
-	*w.buf = append(*w.buf, p...)
-	return len(p), nil
 }
