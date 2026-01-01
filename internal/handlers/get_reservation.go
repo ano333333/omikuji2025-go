@@ -122,7 +122,7 @@ func handleWaitingStatus(
 					repo,
 					reservation,
 					templatePath,
-					"", // No user message for now
+					reservation.UserInput,
 				); err != nil {
 					// Error is already logged in ProcessReservation
 					// and the reservation status is updated to "error"

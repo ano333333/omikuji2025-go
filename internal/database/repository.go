@@ -9,6 +9,7 @@ import (
 type Reservation struct {
 	ID           int64
 	UUID         string
+	UserInput    string
 	Status       string
 	Fortune      *string
 	Message      *string

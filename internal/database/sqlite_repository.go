@@ -35,12 +35,13 @@ func NewSQLiteRepository(dbName string) (*SQLiteRepository, error) {
 // Create inserts a new reservation record
 func (r *SQLiteRepository) Create(ctx context.Context, reservation *Reservation) error {
 	query := `
-		INSERT INTO reservations (uuid, status, created_at, updated_at)
-		VALUES (?, ?, ?, ?)
+		INSERT INTO reservations (uuid, user_input, status, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?)
 	`
 
 	_, err := r.db.ExecContext(ctx, query,
 		reservation.UUID,
+		reservation.UserInput,
 		reservation.Status,
 		reservation.CreatedAt,
 		reservation.UpdatedAt,
@@ -55,7 +56,7 @@ func (r *SQLiteRepository) Create(ctx context.Context, reservation *Reservation)
 // GetByUUID retrieves a reservation by its UUID
 func (r *SQLiteRepository) GetByUUID(ctx context.Context, uuid string) (*Reservation, error) {
 	query := `
-		SELECT id, uuid, status, fortune, message, advice, error_message,
+		SELECT id, uuid, user_input, status, fortune, message, advice, error_message,
 		       created_at, updated_at, completed_at
 		FROM reservations
 		WHERE uuid = ?
@@ -65,6 +66,7 @@ func (r *SQLiteRepository) GetByUUID(ctx context.Context, uuid string) (*Reserva
 	err := r.db.QueryRowContext(ctx, query, uuid).Scan(
 		&reservation.ID,
 		&reservation.UUID,
+		&reservation.UserInput,
 		&reservation.Status,
 		&reservation.Fortune,
 		&reservation.Message,

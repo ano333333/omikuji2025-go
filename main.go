@@ -97,9 +97,17 @@ func makeCreateReservationHandler(repo database.Repository) http.HandlerFunc {
 			return
 		}
 
+		// Decode JSON request body
+		var req handlers.PostReservationRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+		defer r.Body.Close()
+
 		// Call business logic
 		ctx := context.Background()
-		resp, err := handlers.PostReservation(ctx, repo)
+		resp, err := handlers.PostReservation(ctx, repo, &req)
 
 		// Handle errors
 		if err != nil {
