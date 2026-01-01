@@ -43,6 +43,14 @@ type Repository interface {
 	// DeleteOldCompleted removes completed reservations older than the specified duration
 	DeleteOldCompleted(ctx context.Context, before time.Time) (int64, error)
 
+	// GetQueuePosition calculates the queue position for a reservation
+	// Returns the number of reservations with earlier created_at that are waiting or generating
+	GetQueuePosition(ctx context.Context, reservation *Reservation) (int, error)
+
+	// TryStartProcessing atomically updates status from 'waiting' to 'generating'
+	// Returns true if the update was successful (this request won the race)
+	TryStartProcessing(ctx context.Context, uuid string) (bool, error)
+
 	// BeginTx starts a new transaction and returns a transactional repository
 	BeginTx(ctx context.Context) (TxRepository, error)
 

@@ -97,6 +97,45 @@ func (r *SQLiteRepository) DeleteOldCompleted(ctx context.Context, before time.T
 	return 0, nil
 }
 
+// GetQueuePosition calculates the queue position for a reservation
+func (r *SQLiteRepository) GetQueuePosition(ctx context.Context, reservation *Reservation) (int, error) {
+	query := `
+		SELECT COUNT(*)
+		FROM reservations
+		WHERE created_at < ?
+		  AND (status = 'waiting' OR status = 'generating')
+	`
+
+	var count int
+	err := r.db.QueryRowContext(ctx, query, reservation.CreatedAt).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get queue position: %w", err)
+	}
+
+	return count, nil
+}
+
+// TryStartProcessing atomically updates status from 'waiting' to 'generating'
+func (r *SQLiteRepository) TryStartProcessing(ctx context.Context, uuid string) (bool, error) {
+	query := `
+		UPDATE reservations
+		SET status = 'generating'
+		WHERE uuid = ? AND status = 'waiting'
+	`
+
+	result, err := r.db.ExecContext(ctx, query, uuid)
+	if err != nil {
+		return false, fmt.Errorf("failed to update status: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	return rowsAffected == 1, nil
+}
+
 // BeginTx starts a new transaction and returns a transactional repository
 func (r *SQLiteRepository) BeginTx(ctx context.Context) (TxRepository, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
