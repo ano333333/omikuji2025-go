@@ -57,8 +57,22 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 func main() {
 	rand.Seed(time.Now().UnixNano())
 
+	// Initialize database repository
+	repo, err := database.NewSQLiteRepository("omikuji.db")
+	if err != nil {
+		log.Fatalf("Failed to initialize database: %v", err)
+	}
+	defer repo.Close()
+
+	// Initialize Ollama client
+	ollamaClient := ollama.NewClient("http://localhost:11434")
+
+	// Template path for Ollama prompts
+	templatePath := "templates/omikuji_prompt.json"
+
 	http.HandleFunc("/api/omikuji", omikujiHandler)
 	http.HandleFunc("/health", healthHandler)
+	http.HandleFunc("/api/reservation/", makeReservationHandler(ollamaClient, repo, templatePath))
 
 	port := "8080"
 	log.Printf("Starting server on port %s...", port)
