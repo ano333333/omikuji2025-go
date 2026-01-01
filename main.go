@@ -54,6 +54,41 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "OK")
 }
 
+func makeReservationHandler(ollamaClient ollama.Client, repo database.Repository, templatePath string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		// Extract UUID from path /api/reservation/:uuid
+		uuid := strings.TrimPrefix(r.URL.Path, "/api/reservation/")
+		if uuid == "" {
+			http.Error(w, "UUID is required", http.StatusBadRequest)
+			return
+		}
+
+		// Call the handler function
+		ctx := context.Background()
+		req := &handlers.GetReservationRequest{UUID: uuid}
+		resp, err := handlers.GetReservation(ctx, ollamaClient, repo, req, templatePath)
+
+		// Handle errors
+		if err != nil {
+			if httpErr, ok := err.(*apperrors.HTTPError); ok {
+				http.Error(w, httpErr.Message, httpErr.StatusCode)
+				return
+			}
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			return
+		}
+
+		// Return JSON response
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+	}
+}
+
 func main() {
 	rand.Seed(time.Now().UnixNano())
 
