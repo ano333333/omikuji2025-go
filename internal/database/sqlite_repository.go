@@ -74,10 +74,72 @@ func (r *SQLiteRepository) DeleteOldCompleted(ctx context.Context, before time.T
 	return 0, nil
 }
 
+// BeginTx starts a new transaction and returns a transactional repository
+func (r *SQLiteRepository) BeginTx(ctx context.Context) (TxRepository, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to begin transaction: %w", err)
+	}
+
+	return &SQLiteTxRepository{
+		tx: tx,
+	}, nil
+}
+
 // Close closes the database connection
 func (r *SQLiteRepository) Close() error {
 	if r.db != nil {
 		return r.db.Close()
+	}
+	return nil
+}
+
+// SQLiteTxRepository implements TxRepository interface for SQLite transactions
+type SQLiteTxRepository struct {
+	tx *sql.Tx
+}
+
+// Update updates an existing reservation record within a transaction
+func (r *SQLiteTxRepository) Update(ctx context.Context, reservation *Reservation) error {
+	query := `
+		UPDATE reservations
+		SET status = ?,
+		    fortune = ?,
+		    message = ?,
+		    advice = ?,
+		    error_message = ?,
+		    completed_at = ?
+		WHERE uuid = ?
+	`
+
+	_, err := r.tx.ExecContext(ctx, query,
+		reservation.Status,
+		reservation.Fortune,
+		reservation.Message,
+		reservation.Advice,
+		reservation.ErrorMessage,
+		reservation.CompletedAt,
+		reservation.UUID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update reservation: %w", err)
+	}
+
+	return nil
+}
+
+// Commit commits the transaction
+func (r *SQLiteTxRepository) Commit() error {
+	if err := r.tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+	return nil
+}
+
+// Rollback rolls back the transaction
+func (r *SQLiteTxRepository) Rollback() error {
+	if err := r.tx.Rollback(); err != nil {
+		return fmt.Errorf("failed to rollback transaction: %w", err)
 	}
 	return nil
 }

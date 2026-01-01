@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
 
@@ -42,6 +43,21 @@ type Repository interface {
 	// DeleteOldCompleted removes completed reservations older than the specified duration
 	DeleteOldCompleted(ctx context.Context, before time.Time) (int64, error)
 
+	// BeginTx starts a new transaction and returns a transactional repository
+	BeginTx(ctx context.Context) (TxRepository, error)
+
 	// Close closes the database connection
 	Close() error
+}
+
+// TxRepository defines the interface for transactional database operations
+type TxRepository interface {
+	// Update updates an existing reservation record within a transaction
+	Update(ctx context.Context, reservation *Reservation) error
+
+	// Commit commits the transaction
+	Commit() error
+
+	// Rollback rolls back the transaction
+	Rollback() error
 }
