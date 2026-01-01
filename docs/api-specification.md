@@ -49,7 +49,19 @@ sequenceDiagram
 
 - Method: `POST`
 - Content-Type: `application/json`
-- Body: なし（将来的にユーザー入力を追加可能）
+- Body:
+
+```json
+{
+  "user_input": "今年の恋愛運について教えてください"
+}
+```
+
+**フィールド説明**
+
+| フィールド | 型 | 必須 | 説明 |
+|----------|-----|------|------|
+| user_input | string | Yes | ユーザーの質問や要望(最大64文字) |
 
 **レスポンス**
 
@@ -69,6 +81,27 @@ sequenceDiagram
 | uuid | string | 予約を一意に識別するUUID（v4形式） |
 
 **エラーレスポンス**
+
+- `400 Bad Request`: リクエストボディが不正
+  ```json
+  {
+    "error": "user_inputフィールドは必須です"
+  }
+  ```
+
+- `400 Bad Request`: user_inputが空文字列
+  ```json
+  {
+    "error": "user_inputは空にできません"
+  }
+  ```
+
+- `400 Bad Request`: user_inputが64文字を超過
+  ```json
+  {
+    "error": "user_inputは64文字以内にしてください"
+  }
+  ```
 
 - `500 Internal Server Error`: サーバー内部エラー
   ```json
@@ -228,12 +261,15 @@ stateDiagram-v2
 
 ```javascript
 // 予約作成
-async function createReservation() {
+async function createReservation(userInput) {
   const response = await fetch('/api/reservation', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json'
-    }
+    },
+    body: JSON.stringify({
+      user_input: userInput
+    })
   });
   const data = await response.json();
   return data.uuid;
@@ -265,7 +301,7 @@ async function pollReservationStatus(uuid) {
 }
 
 // 使用例
-const uuid = await createReservation();
+const uuid = await createReservation("今年の仕事運について教えてください");
 pollReservationStatus(uuid);
 ```
 
@@ -280,6 +316,8 @@ pollReservationStatus(uuid);
 4. **結果の保持期間**: 生成完了後の結果は一定期間（例: 24時間）保持されますが、それ以降は削除される可能性があります。
 
 5. **並行リクエスト**: 同一クライアントから複数の予約を同時に作成することは可能ですが、それぞれ独立したUUIDで管理されます。
+
+6. **ユーザー入力の文字数制限**: `user_input`は最大64文字です。これを超える場合は400エラーが返されます。日本語の場合、1文字は1文字としてカウントされます（バイト数ではありません）。
 
 ## CORS設定
 
