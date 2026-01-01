@@ -35,16 +35,16 @@ func NewSQLiteRepository(dbName string) (*SQLiteRepository, error) {
 // Create inserts a new reservation record
 func (r *SQLiteRepository) Create(ctx context.Context, reservation *Reservation) error {
 	query := `
-		INSERT INTO reservations (uuid, user_input, status, created_at, updated_at)
+		INSERT INTO reservations (uuid, status, created_at, updated_at, user_input)
 		VALUES (?, ?, ?, ?, ?)
 	`
 
 	_, err := r.db.ExecContext(ctx, query,
 		reservation.UUID,
-		reservation.UserInput,
 		reservation.Status,
 		reservation.CreatedAt,
 		reservation.UpdatedAt,
+		reservation.UserInput,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create reservation: %w", err)
