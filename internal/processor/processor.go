@@ -70,7 +70,7 @@ func ProcessReservation(
 
 	// 4. Send request to Ollama
 	chatReq := ollama.ChatRequest{
-		Model:    "llama3.2:latest",
+		Model:    "gpt-oss:20b",
 		Messages: messages,
 		Stream:   false,
 	}
