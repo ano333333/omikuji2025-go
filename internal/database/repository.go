@@ -18,6 +18,7 @@ type Reservation struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	CompletedAt  *time.Time
+	LastGetAt    *time.Time
 }
 
 // Repository defines the interface for database operations
@@ -50,6 +51,17 @@ type Repository interface {
 	// TryStartProcessing atomically updates status from 'waiting' to 'generating'
 	// Returns true if the update was successful (this request won the race)
 	TryStartProcessing(ctx context.Context, uuid string) (bool, error)
+
+	// DeleteStaleWaiting removes waiting reservations that haven't been polled recently
+	// Deletes reservations where status='waiting' AND either:
+	//   - last_get_at exists and is older than staleDuration, OR
+	//   - last_get_at is NULL and created_at is older than staleDuration
+	// Returns the number of deleted reservations
+	DeleteStaleWaiting(ctx context.Context, staleDuration time.Duration) (int64, error)
+
+	// UpdateLastGetAt updates the last_get_at timestamp for a reservation
+	// Only updates if current status is 'waiting'
+	UpdateLastGetAt(ctx context.Context, uuid string, timestamp time.Time) error
 
 	// BeginTx starts a new transaction and returns a transactional repository
 	BeginTx(ctx context.Context) (TxRepository, error)

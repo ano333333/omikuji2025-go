@@ -57,7 +57,7 @@ func (r *SQLiteRepository) Create(ctx context.Context, reservation *Reservation)
 func (r *SQLiteRepository) GetByUUID(ctx context.Context, uuid string) (*Reservation, error) {
 	query := `
 		SELECT id, uuid, user_input, status, fortune, message, advice, error_message,
-		       created_at, updated_at, completed_at
+		       created_at, updated_at, completed_at, last_get_at
 		FROM reservations
 		WHERE uuid = ?
 	`
@@ -75,6 +75,7 @@ func (r *SQLiteRepository) GetByUUID(ctx context.Context, uuid string) (*Reserva
 		&reservation.CreatedAt,
 		&reservation.UpdatedAt,
 		&reservation.CompletedAt,
+		&reservation.LastGetAt,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -137,6 +138,48 @@ func (r *SQLiteRepository) Delete(ctx context.Context, uuid string) error {
 func (r *SQLiteRepository) DeleteOldCompleted(ctx context.Context, before time.Time) (int64, error) {
 	// TODO: Implement DeleteOldCompleted
 	return 0, nil
+}
+
+// DeleteStaleWaiting removes waiting reservations that haven't been polled recently
+func (r *SQLiteRepository) DeleteStaleWaiting(ctx context.Context, staleDuration time.Duration) (int64, error) {
+	query := `
+		DELETE FROM reservations
+		WHERE status = 'waiting'
+		  AND (
+		    (last_get_at IS NOT NULL AND last_get_at < datetime('now', '-' || ? || ' seconds'))
+		    OR
+		    (last_get_at IS NULL AND created_at < datetime('now', '-' || ? || ' seconds'))
+		  )
+	`
+
+	seconds := int64(staleDuration.Seconds())
+	result, err := r.db.ExecContext(ctx, query, seconds, seconds)
+	if err != nil {
+		return 0, fmt.Errorf("failed to delete stale waiting reservations: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	return rowsAffected, nil
+}
+
+// UpdateLastGetAt updates the last_get_at timestamp for a reservation
+func (r *SQLiteRepository) UpdateLastGetAt(ctx context.Context, uuid string, timestamp time.Time) error {
+	query := `
+		UPDATE reservations
+		SET last_get_at = ?
+		WHERE uuid = ? AND status = 'waiting'
+	`
+
+	_, err := r.db.ExecContext(ctx, query, timestamp, uuid)
+	if err != nil {
+		return fmt.Errorf("failed to update last_get_at: %w", err)
+	}
+
+	return nil
 }
 
 // GetQueuePosition calculates the queue position for a reservation

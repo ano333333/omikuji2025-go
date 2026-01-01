@@ -56,7 +56,14 @@ func GetReservation(
 	req *GetReservationRequest,
 	templatePath string,
 ) (*GetReservationResponse, error) {
-	// 1. Retrieve reservation by UUID
+	// 1. Cleanup stale waiting reservations FIRST
+	staleDuration := 10 * time.Second
+	_, err := repo.DeleteStaleWaiting(ctx, staleDuration)
+	if err != nil {
+		// Log error but don't fail the request (best-effort cleanup)
+	}
+
+	// 2. Retrieve reservation by UUID
 	reservation, err := repo.GetByUUID(ctx, req.UUID)
 	if err != nil {
 		return nil, apperrors.InternalServerError("Failed to retrieve reservation", err)
@@ -65,7 +72,16 @@ func GetReservation(
 		return nil, apperrors.NotFound("Reservation not found")
 	}
 
-	// 2. Handle based on status
+	// 3. Update last_get_at timestamp if status is 'waiting'
+	if reservation.Status == "waiting" {
+		now := time.Now()
+		if err := repo.UpdateLastGetAt(ctx, req.UUID, now); err != nil {
+			// Log error but continue (best-effort)
+		}
+		reservation.LastGetAt = &now
+	}
+
+	// 4. Handle based on status
 	switch reservation.Status {
 	case "waiting":
 		return handleWaitingStatus(ctx, ollamaClient, repo, reservation, templatePath)
