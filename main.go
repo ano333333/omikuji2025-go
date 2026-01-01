@@ -1,12 +1,19 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"math/rand"
 	"net/http"
+	"strings"
 	"time"
+
+	"github.com/ano3/omikuji2025-go/internal/database"
+	apperrors "github.com/ano3/omikuji2025-go/internal/errors"
+	"github.com/ano3/omikuji2025-go/internal/handlers"
+	"github.com/ano3/omikuji2025-go/internal/ollama"
 )
 
 type OmikujiResponse struct {
