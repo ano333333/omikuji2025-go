@@ -89,6 +89,35 @@ func makeReservationHandler(ollamaClient ollama.Client, repo database.Repository
 	}
 }
 
+func makeCreateReservationHandler(repo database.Repository) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// Validate HTTP method
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		// Call business logic
+		ctx := context.Background()
+		resp, err := handlers.PostReservation(ctx, repo)
+
+		// Handle errors
+		if err != nil {
+			if httpErr, ok := err.(*apperrors.HTTPError); ok {
+				http.Error(w, httpErr.Message, httpErr.StatusCode)
+				return
+			}
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			return
+		}
+
+		// Return 201 Created with JSON response
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(resp)
+	}
+}
+
 func main() {
 	rand.Seed(time.Now().UnixNano())
 
@@ -100,13 +129,14 @@ func main() {
 	defer repo.Close()
 
 	// Initialize Ollama client
-	ollamaClient := ollama.NewClient("http://localhost:11434")
+	ollamaClient := ollama.NewClient()
 
 	// Template path for Ollama prompts
 	templatePath := "templates/omikuji_prompt.json"
 
 	http.HandleFunc("/api/omikuji", omikujiHandler)
 	http.HandleFunc("/health", healthHandler)
+	http.HandleFunc("/api/reservation", makeCreateReservationHandler(repo))
 	http.HandleFunc("/api/reservation/", makeReservationHandler(ollamaClient, repo, templatePath))
 
 	port := "8080"
