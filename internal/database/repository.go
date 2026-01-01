@@ -1,0 +1,47 @@
+package database
+
+import (
+	"context"
+	"time"
+)
+
+// Reservation represents a fortune-telling reservation record
+type Reservation struct {
+	ID           int64
+	UUID         string
+	Status       string
+	Fortune      *string
+	Message      *string
+	Advice       *string
+	ErrorMessage *string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	CompletedAt  *time.Time
+}
+
+// Repository defines the interface for database operations
+type Repository interface {
+	// Create inserts a new reservation record
+	Create(ctx context.Context, reservation *Reservation) error
+
+	// GetByUUID retrieves a reservation by its UUID
+	GetByUUID(ctx context.Context, uuid string) (*Reservation, error)
+
+	// GetByStatus retrieves reservations filtered by status
+	GetByStatus(ctx context.Context, status string) ([]*Reservation, error)
+
+	// Update updates an existing reservation record
+	Update(ctx context.Context, reservation *Reservation) error
+
+	// UpdateStatus updates only the status of a reservation
+	UpdateStatus(ctx context.Context, uuid string, status string) error
+
+	// Delete removes a reservation by UUID
+	Delete(ctx context.Context, uuid string) error
+
+	// DeleteOldCompleted removes completed reservations older than the specified duration
+	DeleteOldCompleted(ctx context.Context, before time.Time) (int64, error)
+
+	// Close closes the database connection
+	Close() error
+}
