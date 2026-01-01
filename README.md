@@ -64,6 +64,47 @@ OK
 - `gopls` - Go言語サーバー
 - `gotools` - Go開発ツール
 - `go-tools` - 静的解析ツール
+- `sqlite3` - SQLiteデータベース
+
+### データベースのセットアップ
+
+このプロジェクトでは、環境ごとにSQLiteデータベースを使用します。
+
+#### 環境の種類
+
+- `db/dev/` - 開発環境用データベース
+- `db/test/` - テスト環境用データベース
+- `db/stg/` - ステージング環境用データベース
+
+#### マイグレーションの実行
+
+各環境のデータベースに対してマイグレーションを実行します：
+
+```bash
+# 開発環境
+nix develop --command sqlite3 db/dev/omikuji.db < db/migrations/001_create_reservations_table.sql
+
+# テスト環境
+nix develop --command sqlite3 db/test/omikuji.db < db/migrations/001_create_reservations_table.sql
+
+# ステージング環境
+nix develop --command sqlite3 db/stg/omikuji.db < db/migrations/001_create_reservations_table.sql
+```
+
+#### データベースの確認
+
+```bash
+# スキーマの確認
+nix develop --command sqlite3 db/dev/omikuji.db ".schema"
+
+# テーブル一覧
+nix develop --command sqlite3 db/dev/omikuji.db ".tables"
+
+# データの確認
+nix develop --command sqlite3 db/dev/omikuji.db "SELECT * FROM reservations;"
+```
+
+**注意**: `.db` ファイルは `.gitignore` に含まれており、バージョン管理の対象外です。各開発者は自身の環境でマイグレーションを実行してデータベースを作成してください。
 
 ### ビルド
 
