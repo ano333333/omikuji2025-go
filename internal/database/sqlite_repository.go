@@ -40,8 +40,34 @@ func (r *SQLiteRepository) Create(ctx context.Context, reservation *Reservation)
 
 // GetByUUID retrieves a reservation by its UUID
 func (r *SQLiteRepository) GetByUUID(ctx context.Context, uuid string) (*Reservation, error) {
-	// TODO: Implement GetByUUID
-	return nil, nil
+	query := `
+		SELECT id, uuid, status, fortune, message, advice, error_message,
+		       created_at, updated_at, completed_at
+		FROM reservations
+		WHERE uuid = ?
+	`
+
+	reservation := &Reservation{}
+	err := r.db.QueryRowContext(ctx, query, uuid).Scan(
+		&reservation.ID,
+		&reservation.UUID,
+		&reservation.Status,
+		&reservation.Fortune,
+		&reservation.Message,
+		&reservation.Advice,
+		&reservation.ErrorMessage,
+		&reservation.CreatedAt,
+		&reservation.UpdatedAt,
+		&reservation.CompletedAt,
+	)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get reservation: %w", err)
+	}
+
+	return reservation, nil
 }
 
 // GetByStatus retrieves reservations filtered by status
