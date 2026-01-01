@@ -21,11 +21,14 @@ type OmikujiResult struct {
 // ProcessReservation processes a reservation by generating Ollama chat response
 // and updating the reservation record in a transaction.
 //
+// NOTE: The reservation status must already be 'generating' before calling this function.
+// Use TryStartProcessing to atomically transition from 'waiting' to 'generating'.
+//
 // Parameters:
 //   - ctx: Context for cancellation and timeout
 //   - client: Ollama client interface
 //   - repo: Database repository
-//   - reservation: Reservation record to process
+//   - reservation: Reservation record to process (must have status = 'generating')
 //   - templatePath: Path to the message template JSON file
 //   - userMessage: Optional user input message (appended as user role)
 //
@@ -38,9 +41,9 @@ func ProcessReservation(
 	templatePath string,
 	userMessage string,
 ) error {
-	// 1. Verify reservation status is "waiting"
-	if reservation.Status != "waiting" {
-		return fmt.Errorf("reservation status must be 'waiting', got '%s'", reservation.Status)
+	// 1. Verify reservation status is "generating"
+	if reservation.Status != "generating" {
+		return fmt.Errorf("reservation status must be 'generating', got '%s'", reservation.Status)
 	}
 
 	// 2. Read and parse template JSON file
@@ -60,12 +63,6 @@ func ProcessReservation(
 			Role:    "user",
 			Content: userMessage,
 		})
-	}
-
-	// Update status to "generating" before calling Ollama
-	reservation.Status = "generating"
-	if err := repo.Update(ctx, reservation); err != nil {
-		return fmt.Errorf("failed to update status to generating: %w", err)
 	}
 
 	// 4. Send request to Ollama
