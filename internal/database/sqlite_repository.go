@@ -52,7 +52,30 @@ func (r *SQLiteRepository) GetByStatus(ctx context.Context, status string) ([]*R
 
 // Update updates an existing reservation record
 func (r *SQLiteRepository) Update(ctx context.Context, reservation *Reservation) error {
-	// TODO: Implement Update
+	query := `
+		UPDATE reservations
+		SET status = ?,
+		    fortune = ?,
+		    message = ?,
+		    advice = ?,
+		    error_message = ?,
+		    completed_at = ?
+		WHERE uuid = ?
+	`
+
+	_, err := r.db.ExecContext(ctx, query,
+		reservation.Status,
+		reservation.Fortune,
+		reservation.Message,
+		reservation.Advice,
+		reservation.ErrorMessage,
+		reservation.CompletedAt,
+		reservation.UUID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update reservation: %w", err)
+	}
+
 	return nil
 }
 
