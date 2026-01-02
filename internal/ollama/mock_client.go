@@ -15,7 +15,8 @@ func NewMockClient() *MockClient {
 
 // Chat returns a mock response without calling Ollama API
 func (c *MockClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse, error) {
-	// Return a mock response based on the request
+	time.Sleep(4 * time.Second)
+
 	return &ChatResponse{
 		Model:     req.Model,
 		CreatedAt: time.Now().Format(time.RFC3339),
