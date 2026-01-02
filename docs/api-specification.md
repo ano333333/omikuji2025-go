@@ -182,8 +182,8 @@ LLM生成が完了し、結果が利用可能な状態。
   "status": "completed",
   "result": {
     "fortune": "大吉",
-    "message": "素晴らしい一年になるでしょう！2025年は新しい挑戦に最適な年です。",
-    "advice": "積極的に行動することで、さらなる幸運を引き寄せます。",
+    "message": "素晴らしい一年になるでしょう！2025年は新しい挑戦に最適な年です。積極的に行動することで、さらなる幸運を引き寄せます。",
+    "face": 5,
     "created_at": "2025-12-31T12:34:56Z"
   }
 }
@@ -196,8 +196,8 @@ LLM生成が完了し、結果が利用可能な状態。
 | status | string | 固定値 `"completed"` |
 | result | object | おみくじの結果オブジェクト |
 | result.fortune | string | 運勢（大吉、吉、中吉、小吉、末吉、凶など） |
-| result.message | string | LLMが生成したメインメッセージ |
-| result.advice | string | LLMが生成したアドバイス |
+| result.message | string | LLMが生成したメッセージ（アドバイスを含む） |
+| result.face | integer | おみくじの顔の表情（0-5の整数値）<br>0: サムズアップし目をキラキラさせている<br>1: 目がぴえんになっており悲しそうな表情<br>2: 怒って猫のように威嚇している表情<br>3: 「？」が浮かぶ困惑した表情<br>4: 目が＄マークになっている表情<br>5: 照れて目線を逸らしている表情 |
 | result.created_at | string | 生成完了日時（ISO 8601形式） |
 
 ---

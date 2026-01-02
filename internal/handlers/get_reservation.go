@@ -27,7 +27,7 @@ type GetReservationResponse struct {
 type ReservationResult struct {
 	Fortune   string `json:"fortune"`
 	Message   string `json:"message"`
-	Advice    string `json:"advice"`
+	Face      int64  `json:"face"`
 	CreatedAt string `json:"created_at"`
 }
 
@@ -167,7 +167,7 @@ func handleWaitingStatus(
 
 // handleCompletedStatus handles reservations with "completed" status
 func handleCompletedStatus(reservation *database.Reservation) (*GetReservationResponse, error) {
-	if reservation.Fortune == nil || reservation.Message == nil || reservation.Advice == nil {
+	if reservation.Fortune == nil || reservation.Message == nil || reservation.Face == nil {
 		return nil, apperrors.InternalServerError("Completed reservation missing result fields", nil)
 	}
 
@@ -184,7 +184,7 @@ func handleCompletedStatus(reservation *database.Reservation) (*GetReservationRe
 		Result: &ReservationResult{
 			Fortune:   *reservation.Fortune,
 			Message:   *reservation.Message,
-			Advice:    *reservation.Advice,
+			Face:      *reservation.Face,
 			CreatedAt: createdAt,
 		},
 	}, nil
