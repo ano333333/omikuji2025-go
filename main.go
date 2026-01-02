@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"math/rand"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -68,6 +70,8 @@ func makeReservationHandler(ollamaClient ollama.Client, repo database.Repository
 			return
 		}
 
+		log.Printf("GET /api/reservation/%s", uuid)
+
 		// Call the handler function
 		ctx := context.Background()
 		req := &handlers.GetReservationRequest{UUID: uuid}
@@ -76,12 +80,16 @@ func makeReservationHandler(ollamaClient ollama.Client, repo database.Repository
 		// Handle errors
 		if err != nil {
 			if httpErr, ok := err.(*apperrors.HTTPError); ok {
+				log.Printf("Error for UUID %s: %s (status %d)", uuid, httpErr.Message, httpErr.StatusCode)
 				http.Error(w, httpErr.Message, httpErr.StatusCode)
 				return
 			}
+			log.Printf("Internal error for UUID %s: %v", uuid, err)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
+
+		log.Printf("Response for UUID %s: status=%s", uuid, resp.Status)
 
 		// Return JSON response
 		w.Header().Set("Content-Type", "application/json")
@@ -97,9 +105,12 @@ func makeCreateReservationHandler(repo database.Repository) http.HandlerFunc {
 			return
 		}
 
+		log.Printf("POST /api/reservation")
+
 		// Decode JSON request body
 		var req handlers.PostReservationRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			log.Printf("Failed to decode request body: %v", err)
 			http.Error(w, "Invalid request body", http.StatusBadRequest)
 			return
 		}
@@ -112,12 +123,16 @@ func makeCreateReservationHandler(repo database.Repository) http.HandlerFunc {
 		// Handle errors
 		if err != nil {
 			if httpErr, ok := err.(*apperrors.HTTPError); ok {
+				log.Printf("Error creating reservation: %s (status %d)", httpErr.Message, httpErr.StatusCode)
 				http.Error(w, httpErr.Message, httpErr.StatusCode)
 				return
 			}
+			log.Printf("Internal error creating reservation: %v", err)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
+
+		log.Printf("Created reservation: UUID=%s", resp.UUID)
 
 		// Return 201 Created with JSON response
 		w.Header().Set("Content-Type", "application/json")
@@ -128,6 +143,16 @@ func makeCreateReservationHandler(repo database.Repository) http.HandlerFunc {
 
 func main() {
 	rand.Seed(time.Now().UnixNano())
+
+	// Setup logging to both file and stdout
+	logFile, err := os.OpenFile("server.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+	if err != nil {
+		log.Fatalf("Failed to open log file: %v", err)
+	}
+	defer logFile.Close()
+	multiWriter := io.MultiWriter(os.Stdout, logFile)
+	log.SetOutput(multiWriter)
+	log.SetFlags(log.LstdFlags | log.Lshortfile)
 
 	// Initialize database repository
 	repo, err := database.NewSQLiteRepository("omikuji.db")
