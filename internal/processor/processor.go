@@ -15,7 +15,7 @@ import (
 type OmikujiResult struct {
 	Fortune string `json:"fortune"`
 	Message string `json:"message"`
-	Advice  string `json:"advice"`
+	Face    int64  `json:"face"`
 }
 
 // ProcessReservation processes a reservation by generating Ollama chat response
@@ -65,38 +65,60 @@ func ProcessReservation(
 		})
 	}
 
-	// 4. Send request to Ollama
-	chatReq := ollama.ChatRequest{
-		Model:    "gpt-oss:20b",
-		Messages: messages,
-		Stream:   false,
-	}
-
-	chatResp, err := client.Chat(ctx, chatReq)
-	if err != nil {
-		// Update reservation with error status
-		return updateReservationWithError(ctx, repo, reservation, fmt.Sprintf("Ollama chat failed: %v", err))
-	}
-
-	// Parse Ollama response as JSON
+	// 4. Send request to Ollama with retry logic for parse/validation errors
+	const maxRetries = 3
 	var result OmikujiResult
-	if err := json.Unmarshal([]byte(chatResp.Message.Content), &result); err != nil {
-		return updateReservationWithError(ctx, repo, reservation, fmt.Sprintf("Failed to parse Ollama response: %v", err))
+	var lastErr error
+
+	for attempt := 1; attempt <= maxRetries; attempt++ {
+		chatReq := ollama.ChatRequest{
+			Model:    "gpt-oss:20b",
+			Messages: messages,
+			Stream:   false,
+		}
+
+		chatResp, err := client.Chat(ctx, chatReq)
+		if err != nil {
+			// Ollama API error - don't retry, fail immediately
+			return updateReservationWithError(ctx, repo, reservation,
+				fmt.Sprintf("Ollama chat failed: %v", err))
+		}
+
+		// Parse JSON response
+		if err := json.Unmarshal([]byte(chatResp.Message.Content), &result); err != nil {
+			lastErr = fmt.Errorf("parse error (attempt %d/%d): %v", attempt, maxRetries, err)
+			if attempt < maxRetries {
+				continue
+			}
+			return updateReservationWithError(ctx, repo, reservation, lastErr.Error())
+		}
+
+		// Validate face range (0-5)
+		if result.Face < 0 || result.Face > 5 {
+			lastErr = fmt.Errorf("invalid face value %d (attempt %d/%d): must be 0-5",
+				result.Face, attempt, maxRetries)
+			if attempt < maxRetries {
+				continue
+			}
+			return updateReservationWithError(ctx, repo, reservation, lastErr.Error())
+		}
+
+		// Success - break out of retry loop
+		break
 	}
 
-	// 4. Update reservation in transaction
+	// 5. Update reservation in transaction
 	tx, err := repo.BeginTx(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
-	defer tx.Rollback() // Rollback if not committed
+	defer tx.Rollback()
 
-	// Update reservation with success
 	now := time.Now()
 	reservation.Status = "completed"
 	reservation.Fortune = &result.Fortune
 	reservation.Message = &result.Message
-	reservation.Advice = &result.Advice
+	reservation.Face = &result.Face
 	reservation.CompletedAt = &now
 
 	if err := tx.Update(ctx, reservation); err != nil {
