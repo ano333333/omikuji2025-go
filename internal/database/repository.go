@@ -13,7 +13,7 @@ type Reservation struct {
 	Status       string
 	Fortune      *string
 	Message      *string
-	Advice       *string
+	Face         *int64
 	ErrorMessage *string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time

@@ -56,7 +56,7 @@ func (r *SQLiteRepository) Create(ctx context.Context, reservation *Reservation)
 // GetByUUID retrieves a reservation by its UUID
 func (r *SQLiteRepository) GetByUUID(ctx context.Context, uuid string) (*Reservation, error) {
 	query := `
-		SELECT id, uuid, user_input, status, fortune, message, advice, error_message,
+		SELECT id, uuid, user_input, status, fortune, message, face, error_message,
 		       created_at, updated_at, completed_at, last_get_at
 		FROM reservations
 		WHERE uuid = ?
@@ -70,7 +70,7 @@ func (r *SQLiteRepository) GetByUUID(ctx context.Context, uuid string) (*Reserva
 		&reservation.Status,
 		&reservation.Fortune,
 		&reservation.Message,
-		&reservation.Advice,
+		&reservation.Face,
 		&reservation.ErrorMessage,
 		&reservation.CreatedAt,
 		&reservation.UpdatedAt,
@@ -100,7 +100,7 @@ func (r *SQLiteRepository) Update(ctx context.Context, reservation *Reservation)
 		SET status = ?,
 		    fortune = ?,
 		    message = ?,
-		    advice = ?,
+		    face = ?,
 		    error_message = ?,
 		    completed_at = ?
 		WHERE uuid = ?
@@ -110,7 +110,7 @@ func (r *SQLiteRepository) Update(ctx context.Context, reservation *Reservation)
 		reservation.Status,
 		reservation.Fortune,
 		reservation.Message,
-		reservation.Advice,
+		reservation.Face,
 		reservation.ErrorMessage,
 		reservation.CompletedAt,
 		reservation.UUID,
@@ -253,7 +253,7 @@ func (r *SQLiteTxRepository) Update(ctx context.Context, reservation *Reservatio
 		SET status = ?,
 		    fortune = ?,
 		    message = ?,
-		    advice = ?,
+		    face = ?,
 		    error_message = ?,
 		    completed_at = ?
 		WHERE uuid = ?
@@ -263,7 +263,7 @@ func (r *SQLiteTxRepository) Update(ctx context.Context, reservation *Reservatio
 		reservation.Status,
 		reservation.Fortune,
 		reservation.Message,
-		reservation.Advice,
+		reservation.Face,
 		reservation.ErrorMessage,
 		reservation.CompletedAt,
 		reservation.UUID,
