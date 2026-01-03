@@ -64,23 +64,33 @@ sqlite3 db/dev/omikuji.db "SELECT * FROM reservations;"
 3. Repository (`internal/database/sqlite_repository.go`) inserts record with status "waiting" and user_input
 4. Returns UUID to client
 
-**Reservation Status Check (GET /api/reservation/:uuid)**
+**Background Worker Processing**
+1. Worker (`internal/worker/worker.go`) polls database every 2 seconds
+2. Cancels stale waiting reservations (>1 minute without polling) by updating status to 'canceled'
+3. Finds oldest waiting reservation (by created_at)
+4. Atomically transitions to 'generating' using `TryStartProcessing`
+5. Calls `processor.ProcessReservation` with Ollama client
+6. Processor (`internal/processor/processor.go`) loads template, appends user_input as user message, calls Ollama, parses JSON result, updates DB in transaction
+7. Updates reservation to 'completed' or 'error'
+
+**Reservation Status Check (GET /api/reservation/:uuid)** - Read-only
 1. Handler (`main.go:makeReservationHandler`) extracts UUID from path
 2. Business logic (`internal/handlers/get_reservation.go:GetReservation`) retrieves reservation
-3. If status is "waiting" and queue position is 0:
-   - Atomically updates status to "generating" using `TryStartProcessing`
-   - Spawns goroutine to call `processor.ProcessReservation`
-   - Returns "generating" status immediately
-4. Processor (`internal/processor/processor.go`) loads template, appends user_input as user message, calls Ollama, parses JSON result, updates DB in transaction
-5. Returns appropriate response based on current status
+3. Updates last_get_at timestamp if status is 'waiting'
+4. Calculates and returns queue_position for waiting reservations
+5. Returns current status (waiting, generating, completed, canceled, or error)
 
 ### Key Architectural Patterns
 
-**Queue Management**: Queue position calculated dynamically by counting earlier "waiting" reservations. No separate queue data structure. Processing starts when GET request finds queue position 0.
+**Queue Management**: Queue position calculated dynamically by counting earlier "waiting" or "generating" reservations. No separate queue data structure. Worker processes oldest waiting reservation (by created_at) every 2 seconds.
 
-**Race Condition Handling**: `TryStartProcessing` atomically transitions "waiting" → "generating" to prevent multiple processors from handling the same reservation.
+**Race Condition Handling**: `TryStartProcessing` atomically transitions "waiting" → "generating" to prevent multiple workers from handling the same reservation (uses SQL WHERE clause: `WHERE uuid = ? AND status = 'waiting'`).
 
-**Async Processing**: When queue position reaches 0, GET handler spawns a goroutine with background context (to survive HTTP request completion) that calls Ollama and updates the database.
+**Background Worker**: Dedicated goroutine polls database every 2 seconds, cancels stale reservations, and processes oldest waiting reservation sequentially (one at a time).
+
+**Stale Cancellation**: Worker automatically updates waiting reservations to 'canceled' status if not polled for 1+ minute (via last_get_at or created_at timestamps).
+
+**Worker Lifecycle**: Worker starts with main server, respects context cancellation for graceful shutdown. Server handles SIGINT/SIGTERM signals.
 
 **Ollama Integration**: Client interface (`internal/ollama/client.go`) with factory pattern providing Real, Mock, and Test implementations. Factory selects based on `ENVIRONMENT` variable.
 
@@ -96,13 +106,15 @@ internal/
 ├── handlers/           # HTTP request handlers (business logic)
 │   ├── get_reservation.go     # GET /api/reservation/:uuid
 │   └── post_reservation.go    # POST /api/reservation
+├── worker/            # Background worker for processing queue
+│   └── worker.go             # Worker implementation (2-second polling)
 ├── ollama/            # Ollama client abstraction
 │   ├── client.go             # Client interface
 │   ├── factory.go            # Factory for selecting implementation
 │   ├── real_client.go        # Production client (calls Ollama API)
 │   ├── mock_client.go        # Mock for testing
 │   └── test_client.go        # Test implementation
-├── processor/         # Background processing logic
+├── processor/         # Ollama processing logic
 │   └── processor.go          # Ollama request and DB update
 └── errors/            # Custom error types
     └── http_error.go         # HTTP error wrapper
@@ -121,19 +133,21 @@ templates/            # Ollama prompt templates (JSON)
 **reservations** table tracks the complete lifecycle of each fortune reservation:
 - `uuid`: UUIDv4 identifier returned to client
 - `user_input`: User's question or request (required, max 64 characters)
-- `status`: One of "waiting", "generating", "completed", "error"
-- `fortune`, `message`, `advice`: LLM-generated content (NULL until completed)
+- `status`: One of "waiting", "generating", "completed", "canceled", "error"
+- `fortune`, `message`, `face`: LLM-generated content (NULL until completed)
 - `error_message`: Set when status is "error"
 - `created_at`, `updated_at`, `completed_at`: Timestamps
 - `last_get_at`: Last time this reservation was accessed via GET (NULL if never accessed)
 
 **User Input Integration**: The processor appends the user's `user_input` as a user role message to the template messages before sending to Ollama. This allows users to customize their fortune with specific questions like "今年の恋愛運について教えてください".
 
-**Stale Reservation Cleanup**: Each GET request automatically deletes waiting reservations that haven't been polled for 10+ seconds. This prevents abandoned reservations from clogging the queue. Reservations are considered stale if:
-- `last_get_at` exists and is older than 10 seconds, OR
-- `last_get_at` is NULL (never polled) and `created_at` is older than 10 seconds
+**Stale Reservation Cleanup**: Background worker automatically sets status='canceled' for waiting reservations not polled for 1+ minute. Prevents abandoned reservations from clogging the queue. Reservations are considered stale if:
+- `last_get_at` exists and is older than 60 seconds, OR
+- `last_get_at` is NULL (never polled) and `created_at` is older than 60 seconds
 
-Status transitions: waiting → generating → (completed | error)
+Status transitions:
+- waiting → generating → (completed | error)
+- waiting → canceled (automatic, after 1 minute without polling)
 
 ## Important Implementation Details
 
@@ -151,7 +165,6 @@ Status transitions: waiting → generating → (completed | error)
 
 **Database Path**: Main server uses `omikuji.db` in working directory. Tests and utilities should use environment-specific paths (`db/dev/`, `db/test/`, `db/stg/`).
 
-**No Active Queue Worker**: Processing is NOT triggered by a background worker. It only starts when a GET request finds queue position 0. This is an on-demand processing model.
 
 ## Working with Ollama
 
