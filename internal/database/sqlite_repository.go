@@ -14,6 +14,12 @@ type SQLiteRepository struct {
 	db *sql.DB
 }
 
+// ExecuteSchema executes a schema SQL statement (for testing purposes)
+func (r *SQLiteRepository) ExecuteSchema(ctx context.Context, schema string) error {
+	_, err := r.db.ExecContext(ctx, schema)
+	return err
+}
+
 // NewSQLiteRepository creates a new SQLite repository with the specified database name
 func NewSQLiteRepository(dbName string) (*SQLiteRepository, error) {
 	db, err := sql.Open("sqlite", dbName)
@@ -156,6 +162,69 @@ func (r *SQLiteRepository) DeleteStaleWaiting(ctx context.Context, staleDuration
 	result, err := r.db.ExecContext(ctx, query, seconds, seconds)
 	if err != nil {
 		return 0, fmt.Errorf("failed to delete stale waiting reservations: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	return rowsAffected, nil
+}
+
+// GetOldestWaiting retrieves the oldest waiting reservation
+func (r *SQLiteRepository) GetOldestWaiting(ctx context.Context) (*Reservation, error) {
+	query := `
+		SELECT id, uuid, user_input, status, fortune, message, face, error_message,
+		       created_at, updated_at, completed_at, last_get_at
+		FROM reservations
+		WHERE status = 'waiting'
+		ORDER BY created_at ASC
+		LIMIT 1
+	`
+
+	reservation := &Reservation{}
+	err := r.db.QueryRowContext(ctx, query).Scan(
+		&reservation.ID,
+		&reservation.UUID,
+		&reservation.UserInput,
+		&reservation.Status,
+		&reservation.Fortune,
+		&reservation.Message,
+		&reservation.Face,
+		&reservation.ErrorMessage,
+		&reservation.CreatedAt,
+		&reservation.UpdatedAt,
+		&reservation.CompletedAt,
+		&reservation.LastGetAt,
+	)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get oldest waiting reservation: %w", err)
+	}
+
+	return reservation, nil
+}
+
+// UpdateStaleWaitingToCanceled updates waiting reservations to canceled status
+func (r *SQLiteRepository) UpdateStaleWaitingToCanceled(ctx context.Context, staleDuration time.Duration) (int64, error) {
+	query := `
+		UPDATE reservations
+		SET status = 'canceled'
+		WHERE status = 'waiting'
+		  AND (
+		    (last_get_at IS NOT NULL AND last_get_at < datetime('now', '-' || ? || ' seconds'))
+		    OR
+		    (last_get_at IS NULL AND created_at < datetime('now', '-' || ? || ' seconds'))
+		  )
+	`
+
+	seconds := int64(staleDuration.Seconds())
+	result, err := r.db.ExecContext(ctx, query, seconds, seconds)
+	if err != nil {
+		return 0, fmt.Errorf("failed to update stale waiting reservations to canceled: %w", err)
 	}
 
 	rowsAffected, err := result.RowsAffected()

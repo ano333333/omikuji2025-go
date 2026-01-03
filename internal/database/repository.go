@@ -63,6 +63,17 @@ type Repository interface {
 	// Only updates if current status is 'waiting'
 	UpdateLastGetAt(ctx context.Context, uuid string, timestamp time.Time) error
 
+	// GetOldestWaiting retrieves the oldest waiting reservation
+	// Returns nil if no waiting reservations exist
+	GetOldestWaiting(ctx context.Context) (*Reservation, error)
+
+	// UpdateStaleWaitingToCanceled updates waiting reservations to canceled status
+	// Cancels reservations where status='waiting' AND either:
+	//   - last_get_at exists and is older than staleDuration, OR
+	//   - last_get_at is NULL and created_at is older than staleDuration
+	// Returns the number of updated reservations
+	UpdateStaleWaitingToCanceled(ctx context.Context, staleDuration time.Duration) (int64, error)
+
 	// BeginTx starts a new transaction and returns a transactional repository
 	BeginTx(ctx context.Context) (TxRepository, error)
 
