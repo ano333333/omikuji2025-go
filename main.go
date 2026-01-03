@@ -9,13 +9,16 @@ import (
 	"math/rand"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/ano3/omikuji2025-go/internal/database"
 	apperrors "github.com/ano3/omikuji2025-go/internal/errors"
 	"github.com/ano3/omikuji2025-go/internal/handlers"
 	"github.com/ano3/omikuji2025-go/internal/ollama"
+	"github.com/ano3/omikuji2025-go/internal/worker"
 )
 
 type OmikujiResponse struct {
@@ -56,14 +59,13 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "OK")
 }
 
-func makeReservationHandler(ollamaClient ollama.Client, repo database.Repository, templatePath string) http.HandlerFunc {
+func makeReservationHandler(repo database.Repository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		// Extract UUID from path /api/reservation/:uuid
 		uuid := strings.TrimPrefix(r.URL.Path, "/api/reservation/")
 		if uuid == "" {
 			http.Error(w, "UUID is required", http.StatusBadRequest)
@@ -72,12 +74,10 @@ func makeReservationHandler(ollamaClient ollama.Client, repo database.Repository
 
 		log.Printf("GET /api/reservation/%s", uuid)
 
-		// Call the handler function
 		ctx := context.Background()
 		req := &handlers.GetReservationRequest{UUID: uuid}
-		resp, err := handlers.GetReservation(ctx, ollamaClient, repo, req, templatePath)
+		resp, err := handlers.GetReservation(ctx, repo, req)
 
-		// Handle errors
 		if err != nil {
 			if httpErr, ok := err.(*apperrors.HTTPError); ok {
 				log.Printf("Error for UUID %s: %s (status %d)", uuid, httpErr.Message, httpErr.StatusCode)
@@ -91,7 +91,6 @@ func makeReservationHandler(ollamaClient ollama.Client, repo database.Repository
 
 		log.Printf("Response for UUID %s: status=%s", uuid, resp.Status)
 
-		// Return JSON response
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 	}
@@ -167,14 +166,51 @@ func main() {
 	// Template path for Ollama prompts
 	templatePath := "templates/omikuji_prompt.json"
 
+	// Initialize worker
+	w := worker.NewWorker(repo, ollamaClient, templatePath)
+
+	// Create context with cancellation
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Start worker in goroutine
+	go w.Start(ctx)
+
+	// Setup signal handling for graceful shutdown
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+
+	// HTTP handlers
 	http.HandleFunc("/api/omikuji", omikujiHandler)
 	http.HandleFunc("/health", healthHandler)
 	http.HandleFunc("/api/reservation", makeCreateReservationHandler(repo))
-	http.HandleFunc("/api/reservation/", makeReservationHandler(ollamaClient, repo, templatePath))
+	http.HandleFunc("/api/reservation/", makeReservationHandler(repo))
 
+	// Start HTTP server in goroutine
 	port := "8080"
-	log.Printf("Starting server on port %s...", port)
-	if err := http.ListenAndServe(":"+port, nil); err != nil {
-		log.Fatal(err)
+	server := &http.Server{Addr: ":" + port}
+
+	go func() {
+		log.Printf("Starting server on port %s...", port)
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("HTTP server error: %v", err)
+		}
+	}()
+
+	// Wait for shutdown signal
+	<-sigChan
+	log.Println("Shutdown signal received")
+
+	// Cancel worker context
+	cancel()
+
+	// Shutdown HTTP server gracefully
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer shutdownCancel()
+
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		log.Printf("HTTP server shutdown error: %v", err)
 	}
+
+	log.Println("Server stopped")
 }
