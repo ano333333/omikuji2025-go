@@ -173,6 +173,37 @@ Status transitions:
 - `staging`: `db/stg/omikuji.db`
 - `production`: `omikuji.db` (working directory)
 
+## Server Port Configuration
+
+Server port is determined by environment variables and deployment context:
+
+**Port Configuration Priority:**
+1. If `PORT` environment variable is set, use that value directly
+2. Otherwise, determine port based on `ENVIRONMENT` variable:
+   - `development`: 8000 (default if ENVIRONMENT unset)
+   - `test`: 8001
+   - `staging`: 8080
+   - `production`: 8080
+
+**Usage Examples:**
+```bash
+# Use environment-based default (ENVIRONMENT=development → port 8000)
+go run .
+
+# Override with explicit PORT for any environment
+PORT=9000 go run .
+
+# Set specific environment with its default port
+ENVIRONMENT=staging go run .  # → port 8080
+
+# Override environment-default port
+ENVIRONMENT=development PORT=3000 go run .  # → port 3000
+```
+
+**Why different default ports by environment:**
+- Development (8000): Standard non-privileged development port
+- Testing (8001): Avoids conflict with development server running in parallel
+- Staging/Production (8080): Standard HTTP proxy port
 
 ## Working with Ollama
 
