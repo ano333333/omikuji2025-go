@@ -157,8 +157,26 @@ func main() {
 	log.SetOutput(multiWriter)
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
 
+	// Determine database path based on environment
+	env := os.Getenv("ENVIRONMENT")
+	var dbPath string
+	switch env {
+	case "development":
+		dbPath = "db/dev/omikuji.db"
+	case "test":
+		dbPath = "db/test/omikuji.db"
+	case "staging":
+		dbPath = "db/stg/omikuji.db"
+	case "production":
+		dbPath = "omikuji.db"
+	default:
+		// Default to development environment
+		dbPath = "db/dev/omikuji.db"
+	}
+	log.Printf("Using database: %s (ENVIRONMENT=%s)", dbPath, env)
+
 	// Initialize database repository
-	repo, err := database.NewSQLiteRepository("omikuji.db")
+	repo, err := database.NewSQLiteRepository(dbPath)
 	if err != nil {
 		log.Fatalf("Failed to initialize database: %v", err)
 	}
