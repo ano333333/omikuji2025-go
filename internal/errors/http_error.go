@@ -57,3 +57,12 @@ func BadRequest(message string) *HTTPError {
 		Err:        nil,
 	}
 }
+
+// TooManyRequests creates a 429 error
+func TooManyRequests(message string) *HTTPError {
+	return &HTTPError{
+		StatusCode: 429,
+		Message:    message,
+		Err:        nil,
+	}
+}
