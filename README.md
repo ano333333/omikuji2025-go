@@ -33,25 +33,51 @@ go build
 ./omikuji2025-go
 ```
 
-### Ollama連携の設定
+## 環境変数
 
-サーバーはOllamaとの疎通方法を環境変数で切り替えることができます。
+サーバーの動作は以下の環境変数で設定できます。
 
-#### 本番モード（実際のOllamaと疎通）
+### ENVIRONMENT
+
+実行環境を指定します。データベースパスやデフォルトポートの決定に使用されます。
+
+- `development` (デフォルト): 開発環境 (データベース: `db/dev/omikuji.db`, ポート: 8000)
+- `test`: テスト環境 (データベース: `db/test/omikuji.db`, ポート: 8001)
+- `staging`: ステージング環境 (データベース: `db/stg/omikuji.db`, ポート: 8080)
+- `production`: 本番環境 (データベース: `omikuji.db`, ポート: 8080)
 
 ```bash
-# デフォルト（http://localhost:11434 に接続）
-go run .
+# テスト環境として起動
+ENVIRONMENT=test go run .
+```
 
+### PORT
+
+サーバーの待ち受けポートを指定します。設定されている場合はENVIRONMENTのデフォルトポートより優先されます。
+
+```bash
+# ポート9000で起動
+PORT=9000 go run .
+
+# テスト環境でポート5000で起動（PORTが優先される）
+ENVIRONMENT=test PORT=5000 go run .
+```
+
+### OLLAMA_URL
+
+Ollama APIのエンドポイントURLを指定します（デフォルト: `http://localhost:11434`）。
+
+```bash
 # カスタムのOllama URLを指定
 OLLAMA_URL=http://custom-server:11434 go run .
 ```
 
-#### モックモード（Ollama不要）
+### OLLAMA_MOCK
 
-開発時にOllamaサービスを起動せずに動作確認する場合:
+`true` に設定すると、実際のOllamaサービスの代わりにモッククライアントを使用します。開発時にOllamaサービスを起動せずに動作確認する場合に便利です。
 
 ```bash
+# モックモードで起動（Ollama不要）
 OLLAMA_MOCK=true go run .
 ```
 
