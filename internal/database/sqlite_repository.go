@@ -41,8 +41,8 @@ func NewSQLiteRepository(dbName string) (*SQLiteRepository, error) {
 // Create inserts a new reservation record
 func (r *SQLiteRepository) Create(ctx context.Context, reservation *Reservation) error {
 	query := `
-		INSERT INTO reservations (uuid, status, created_at, updated_at, user_input)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO reservations (uuid, status, created_at, updated_at, user_input, client_ip)
+		VALUES (?, ?, ?, ?, ?, ?)
 	`
 
 	_, err := r.db.ExecContext(ctx, query,
@@ -51,6 +51,7 @@ func (r *SQLiteRepository) Create(ctx context.Context, reservation *Reservation)
 		reservation.CreatedAt,
 		reservation.UpdatedAt,
 		reservation.UserInput,
+		reservation.ClientIP,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create reservation: %w", err)
@@ -63,7 +64,7 @@ func (r *SQLiteRepository) Create(ctx context.Context, reservation *Reservation)
 func (r *SQLiteRepository) GetByUUID(ctx context.Context, uuid string) (*Reservation, error) {
 	query := `
 		SELECT id, uuid, user_input, status, fortune, message, face, error_message,
-		       created_at, updated_at, completed_at, last_get_at
+		       created_at, updated_at, completed_at, last_get_at, client_ip
 		FROM reservations
 		WHERE uuid = ?
 	`
@@ -82,6 +83,7 @@ func (r *SQLiteRepository) GetByUUID(ctx context.Context, uuid string) (*Reserva
 		&reservation.UpdatedAt,
 		&reservation.CompletedAt,
 		&reservation.LastGetAt,
+		&reservation.ClientIP,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -176,7 +178,7 @@ func (r *SQLiteRepository) DeleteStaleWaiting(ctx context.Context, staleDuration
 func (r *SQLiteRepository) GetOldestWaiting(ctx context.Context) (*Reservation, error) {
 	query := `
 		SELECT id, uuid, user_input, status, fortune, message, face, error_message,
-		       created_at, updated_at, completed_at, last_get_at
+		       created_at, updated_at, completed_at, last_get_at, client_ip
 		FROM reservations
 		WHERE status = 'waiting'
 		ORDER BY created_at ASC
@@ -197,6 +199,7 @@ func (r *SQLiteRepository) GetOldestWaiting(ctx context.Context) (*Reservation, 
 		&reservation.UpdatedAt,
 		&reservation.CompletedAt,
 		&reservation.LastGetAt,
+		&reservation.ClientIP,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -264,6 +267,27 @@ func (r *SQLiteRepository) GetQueuePosition(ctx context.Context, reservation *Re
 	err := r.db.QueryRowContext(ctx, query, reservation.CreatedAt).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("failed to get queue position: %w", err)
+	}
+
+	return count, nil
+}
+
+// CountPendingByIP counts reservations with status 'waiting' or 'generating' for a specific client IP
+func (r *SQLiteRepository) CountPendingByIP(ctx context.Context, clientIP string) (int, error) {
+	if clientIP == "" {
+		return 0, nil
+	}
+
+	query := `
+		SELECT COUNT(*)
+		FROM reservations
+		WHERE client_ip = ? AND (status = 'waiting' OR status = 'generating')
+	`
+
+	var count int
+	err := r.db.QueryRowContext(ctx, query, clientIP).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("failed to count pending reservations by IP: %w", err)
 	}
 
 	return count, nil

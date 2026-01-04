@@ -19,6 +19,7 @@ type Reservation struct {
 	UpdatedAt    time.Time
 	CompletedAt  *time.Time
 	LastGetAt    *time.Time
+	ClientIP     *string
 }
 
 // Repository defines the interface for database operations
@@ -47,6 +48,10 @@ type Repository interface {
 	// GetQueuePosition calculates the queue position for a reservation
 	// Returns the number of reservations with earlier created_at that are waiting or generating
 	GetQueuePosition(ctx context.Context, reservation *Reservation) (int, error)
+
+	// CountPendingByIP counts reservations with status 'waiting' or 'generating' for a specific client IP
+	// Returns 0 if clientIP is empty or NULL
+	CountPendingByIP(ctx context.Context, clientIP string) (int, error)
 
 	// TryStartProcessing atomically updates status from 'waiting' to 'generating'
 	// Returns true if the update was successful (this request won the race)
