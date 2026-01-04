@@ -175,6 +175,27 @@ func main() {
 	}
 	log.Printf("Using database: %s (ENVIRONMENT=%s)", dbPath, env)
 
+	// Determine server port based on environment
+	portEnv := os.Getenv("PORT")
+	var port string
+	if portEnv != "" {
+		port = portEnv
+	} else {
+		switch env {
+		case "development":
+			port = "8000"
+		case "test":
+			port = "8001"
+		case "staging":
+			port = "8080"
+		case "production":
+			port = "8080"
+		default:
+			port = "8000"
+		}
+	}
+	log.Printf("Server port: %s (PORT=%s, ENVIRONMENT=%s)", port, portEnv, env)
+
 	// Initialize database repository
 	repo, err := database.NewSQLiteRepository(dbPath)
 	if err != nil {
@@ -209,7 +230,6 @@ func main() {
 	http.HandleFunc("/api/reservation/", makeReservationHandler(repo))
 
 	// Start HTTP server in goroutine
-	port := "8080"
 	server := &http.Server{Addr: ":" + port}
 
 	go func() {
