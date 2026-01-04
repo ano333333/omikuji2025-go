@@ -24,3 +24,8 @@ result
 *.db-journal
 *.db-shm
 *.db-wal
+
+# OpenAI API Key
+.openai-api-key
+
+
