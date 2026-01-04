@@ -95,7 +95,7 @@ sqlite3 db/dev/omikuji.db "SELECT * FROM reservations;"
 
 **Worker Lifecycle**: Worker starts with main server, respects context cancellation for graceful shutdown. Server handles SIGINT/SIGTERM signals.
 
-**Ollama Integration**: Client interface (`internal/ollama/client.go`) with factory pattern providing Real, Mock, and Test implementations. Factory selects based on `ENVIRONMENT` variable.
+**Ollama Integration**: Client interface (`internal/ollama/client.go`) with factory pattern providing Real, Mock, and Test implementations. Factory selects between Real and Mock based on `OLLAMA_MOCK` environment variable. TestClient must be instantiated manually in unit tests.
 
 **Transaction Management**: Repository provides `BeginTx` for transactional operations. Processor uses transactions when updating reservation status to ensure atomicity.
 
@@ -167,16 +167,33 @@ Status transitions:
 
 **Model Selection**: Processor uses model "gpt-oss:20b". Update `processor/processor.go:70` to change model.
 
-**Database Path**: Main server uses `omikuji.db` in working directory. Tests and utilities should use environment-specific paths (`db/dev/`, `db/test/`, `db/stg/`).
+**Database Path**: Server selects database path based on `ENVIRONMENT` variable:
+- `development`: `db/dev/omikuji.db` (default if unset)
+- `test`: `db/test/omikuji.db`
+- `staging`: `db/stg/omikuji.db`
+- `production`: `omikuji.db` (working directory)
 
 
 ## Working with Ollama
 
-The Ollama client factory (`internal/ollama/factory.go`) selects implementation based on `ENVIRONMENT`:
-- `production`: Real Ollama API client
-- `mock`: Returns hardcoded mock responses
-- `test`: Configurable test responses
-- Default: Real client
+The Ollama client factory (`internal/ollama/factory.go`) selects implementation based on `OLLAMA_MOCK` environment variable:
+- `OLLAMA_MOCK=true`: MockClient - Returns hardcoded Japanese response "これはモックレスポンスです。実際のOllamaとは疎通していません。" with 4-second delay
+- `OLLAMA_MOCK` unset or other value: RealClient - Makes actual HTTP requests to Ollama API
+- `OLLAMA_URL` environment variable: Configures Ollama API endpoint (default: `http://localhost:11434`)
+
+**TestClient**: Not selected by factory. Must be instantiated directly in unit tests using `NewTestClient()`, `NewTestClientWithResponse()`, or `NewTestClientWithError()`.
+
+**Usage examples**:
+```bash
+# Use mock client (no Ollama service required)
+OLLAMA_MOCK=true go run .
+
+# Use real client with default URL
+go run .
+
+# Use real client with custom Ollama URL
+OLLAMA_URL=http://custom-server:11434 go run .
+```
 
 When adding Ollama-dependent features, use the `ollama.Client` interface to maintain testability.
 

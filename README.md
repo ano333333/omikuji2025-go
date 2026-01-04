@@ -33,6 +33,30 @@ go build
 ./omikuji2025-go
 ```
 
+### Ollama連携の設定
+
+サーバーはOllamaとの疎通方法を環境変数で切り替えることができます。
+
+#### 本番モード（実際のOllamaと疎通）
+
+```bash
+# デフォルト（http://localhost:11434 に接続）
+go run .
+
+# カスタムのOllama URLを指定
+OLLAMA_URL=http://custom-server:11434 go run .
+```
+
+#### モックモード（Ollama不要）
+
+開発時にOllamaサービスを起動せずに動作確認する場合:
+
+```bash
+OLLAMA_MOCK=true go run .
+```
+
+モックモードでは固定のダミーレスポンスを返します（4秒の遅延あり）。
+
 ## API エンドポイント
 
 ### GET /api/omikuji
