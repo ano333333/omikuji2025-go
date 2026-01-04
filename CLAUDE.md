@@ -60,9 +60,12 @@ sqlite3 db/dev/omikuji.db "SELECT * FROM reservations;"
 
 **Reservation Creation (POST /api/reservation)**
 1. Handler (`main.go:makeCreateReservationHandler`) validates HTTP method and decodes JSON body
-2. Business logic (`internal/handlers/post_reservation.go:PostReservation`) validates user_input (required, max 64 chars), generates UUID and creates reservation
-3. Repository (`internal/database/sqlite_repository.go`) inserts record with status "waiting" and user_input
-4. Returns UUID to client
+2. Extract client IP from X-Forwarded-For header or RemoteAddr
+3. Business logic (`internal/handlers/post_reservation.go:PostReservation`) validates user_input (required, max 64 chars)
+4. Check rate limit: if client IP has 2+ pending (waiting/generating) reservations, return 429
+5. Generate UUID and create reservation with client_ip
+6. Repository (`internal/database/sqlite_repository.go`) inserts record with status "waiting", user_input, and client_ip
+7. Returns UUID to client
 
 **Background Worker Processing**
 1. Worker (`internal/worker/worker.go`) polls database every 2 seconds
@@ -138,6 +141,7 @@ templates/            # Ollama prompt templates (JSON)
 - `error_message`: Set when status is "error"
 - `created_at`, `updated_at`, `completed_at`: Timestamps
 - `last_get_at`: Last time this reservation was accessed via GET (NULL if never accessed)
+- `client_ip`: Client IP address for rate limiting (NULL for legacy records)
 
 **User Input Integration**: The processor appends the user's `user_input` as a user role message to the template messages before sending to Ollama. This allows users to customize their fortune with specific questions like "今年の恋愛運について教えてください".
 
@@ -186,6 +190,7 @@ Migrations are manual SQL files in `db/migrations/`. To add a new migration:
 **Recent Migrations:**
 - `002_add_user_input_to_reservations.sql`: Adds `user_input` column (required, max 64 chars) for personalized fortune generation
 - `003_add_last_get_at_to_reservations.sql`: Adds `last_get_at` timestamp tracking and composite index for automatic stale reservation cleanup
+- `005_add_client_ip_to_reservations.sql`: Adds `client_ip` column for IP-based rate limiting
 
 ## Error Handling
 
@@ -196,6 +201,16 @@ return nil, apperrors.InternalServerError("Database error", err)
 ```
 
 Main handlers check for `*apperrors.HTTPError` type and extract status code.
+
+## Rate Limiting
+
+**IP-based Request Limit**: Each client IP can have at most 2 pending reservations (status "waiting" or "generating") at any time. If a client attempts to create a third reservation while two are still pending, the request is rejected with HTTP 429.
+
+**IP Extraction**: Client IP is extracted from the `X-Forwarded-For` header (for proxy/load balancer support), falling back to `RemoteAddr` if the header is absent. IPs are normalized using `net.ParseIP`.
+
+**Failure Behavior**: If IP extraction fails (empty string), rate limiting is skipped and the reservation is allowed. This ensures service availability even in edge cases.
+
+**Legacy Records**: Existing reservations created before the IP tracking feature have `client_ip = NULL` and are not counted toward any IP's limit.
 
 ## API Endpoints Reference
 

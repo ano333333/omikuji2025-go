@@ -63,6 +63,7 @@ CREATE INDEX IF NOT EXISTS idx_reservations_status_last_get_at ON reservations(s
 | updated_at | DATETIME | NOT NULL | CURRENT_TIMESTAMP | 最終更新日時（ISO 8601形式） |
 | completed_at | DATETIME | NULL | NULL | 生成完了日時（ISO 8601形式）※完了時のみ |
 | last_get_at | DATETIME | NULL | NULL | 最終GET日時（ISO 8601形式）※GETリクエスト受信時に更新 |
+| client_ip | TEXT | NULL | NULL | リクエスト元のIPアドレス（レート制限に使用。既存レコードはNULL） |
 
 #### ステータス値
 
@@ -91,6 +92,10 @@ CREATE INDEX IF NOT EXISTS idx_reservations_status_last_get_at ON reservations(s
 4. **idx_reservations_status_last_get_at**
    - カラム: `status`, `last_get_at`
    - 目的: stale reservation cleanup クエリの最適化（WHERE status = 'waiting' AND last_get_at < ?）
+
+5. **idx_reservations_client_ip_status**
+   - カラム: `client_ip`, `status`
+   - 目的: IP別pending予約数の高速カウント（レート制限チェック）
 
 ---
 
@@ -310,3 +315,8 @@ WHERE uuid = '550e8400-e29b-41d4-a716-446655440000';
 1. **UUID予測不可能性**: UUID v4はランダム生成のため、他ユーザーの予約を推測することは困難
 2. **SQLインジェクション対策**: 全てのクエリでプレースホルダー（`?`）を使用し、パラメータバインディングを実施
 3. **データ保持期間**: 個人を特定できる情報を含む可能性があるため、不要になったレコードは速やかに削除
+4. **IP-Based Rate Limiting**: `client_ip`列によりレート制限を実装し、単一クライアントによるリソース独占を防止
+   - 各IPは同時に最大2件までのpending予約（waiting/generating）を作成可能
+   - 注意: `X-Forwarded-For`ヘッダーが上流プロキシで適切に検証されていない場合、IPスプーフィングが可能
+   - 共有IP（NAT、公共WiFi）環境では複数ユーザーに影響する可能性あり
+   - プライベート/localhostのIPアドレスも通常のIPとして扱われる（特別な処理なし）
