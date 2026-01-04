@@ -115,9 +115,13 @@ func makeCreateReservationHandler(repo database.Repository) http.HandlerFunc {
 		}
 		defer r.Body.Close()
 
+		// Extract client IP
+		clientIP := handlers.ExtractClientIP(r)
+		log.Printf("Client IP: %s", clientIP)
+
 		// Call business logic
 		ctx := context.Background()
-		resp, err := handlers.PostReservation(ctx, repo, &req)
+		resp, err := handlers.PostReservation(ctx, repo, &req, clientIP)
 
 		// Handle errors
 		if err != nil {
