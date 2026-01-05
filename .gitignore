@@ -6,6 +6,9 @@ omikuji2025-go
 *.so
 *.dylib
 
+# server log
+server.log
+
 # Test binary
 *.test
 
